@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+    
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 256 &&
+             (data.get('displayName', '') is string && data.get('displayName', '').size() <= 128) &&
+             (data.get('isPremium', false) is bool) &&
+             (data.get('onboardingCompleted', false) is bool);
+    }
+
+    function isValidCheckIn(data) {
+      return data.keys().hasAll(['userId', 'date', 'mood', 'energy', 'sleepHours', 'workHours', 'burnoutRisk', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             data.mood in ['great', 'good', 'okay', 'tired', 'burned_out'] &&
+             data.energy is int && data.energy >= 1 && data.energy <= 10 &&
+             data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24 &&
+             data.workHours is number && data.workHours >= 0 && data.workHours <= 24 &&
+             data.burnoutRisk in ['low', 'medium', 'high'] &&
+             data.createdAt == request.time;
+    }
+
+    function isValidFocusSession(data) {
+      return data.keys().hasAll(['userId', 'duration', 'task', 'completedAt']) &&
+             data.userId == request.auth.uid &&
+             data.duration is int && data.duration > 0 && data.duration <= 240 &&
+             data.task is string && data.task.size() <= 500 &&
+             data.completedAt == request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['userId', 'role', 'content', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.role in ['user', 'assistant'] &&
+             data.content is string && data.content.size() <= 5000 &&
+             data.createdAt == request.time;
+    }
+
+    // --- Collection Matches ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().isPremium == false;
+      allow update: if isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'onboardingCompleted']);
+    }
+
+    match /checkins/{checkinId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidCheckIn(incoming());
+      allow update: if false; // Check-ins are immutable for integrity
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /focus_sessions/{sessionId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidFocusSession(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /chat_messages/{messageId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidChatMessage(incoming()) && incoming().role == 'user';
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}

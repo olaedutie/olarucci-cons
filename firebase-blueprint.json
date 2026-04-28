@@ -1,0 +1,77 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "isPremium": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "DailyCheckIn": {
+      "title": "Daily Check-In",
+      "description": "User's daily mood and energy log",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "mood": { "type": "string", "enum": ["great", "good", "okay", "tired", "burned_out"] },
+        "energy": { "type": "integer", "description": "1 to 10" },
+        "sleepHours": { "type": "number" },
+        "workHours": { "type": "number" },
+        "burnoutRisk": { "type": "string", "enum": ["low", "medium", "high"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "date", "mood", "energy", "sleepHours", "workHours"]
+    },
+    "FocusSession": {
+      "title": "Focus Session",
+      "description": "Log of completed Pomodoro or focus sessions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "duration": { "type": "integer", "description": "In minutes" },
+        "task": { "type": "string" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "duration", "completedAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Messages for the AI Coach chatbot",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/checkins/{checkinId}": {
+      "schema": "DailyCheckIn",
+      "description": "User daily health logs"
+    },
+    "/focus_sessions/{sessionId}": {
+      "schema": "FocusSession",
+      "description": "Focus history"
+    },
+    "/chat_messages/{messageId}": {
+      "schema": "ChatMessage",
+      "description": "AI Coach history"
+    }
+  }
+}
